@@ -5,7 +5,7 @@ const isLocalhost = env.DATABASE_URL.includes('localhost') || env.DATABASE_URL.i
 const primarySslConfig = isLocalhost ? undefined : { rejectUnauthorized: false };
 export const primaryPool = new Pool({
     connectionString: env.DATABASE_URL,
-    max: process.env.VERCEL ? 3 : 20,
+    max: process.env.VERCEL ? 5 : 20,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 15000,
     ssl: primarySslConfig
@@ -382,9 +382,6 @@ export async function ensureSchema() {
  * Execute a query with automatic failover to the secondary pool if primary fails.
  */
 export async function query(text, params) {
-    if (!schemaMigrationAttempted) {
-        ensureSchema().catch(() => { });
-    }
     try {
         return await primaryPool.query(text, params);
     }

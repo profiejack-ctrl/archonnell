@@ -429,12 +429,25 @@ export async function getHolidays(req, res) {
 }
 export async function exportTimesheetsForPayroll(req, res, next) {
     try {
-        // Ensure exported_at column exists even if cold-start migration is still running
-        await query(`ALTER TABLE wfm.timesheets ADD COLUMN IF NOT EXISTS exported_at TIMESTAMP WITH TIME ZONE`).catch(() => { });
-        const updatedRes = await query(`UPDATE wfm.timesheets
-       SET exported_at = NOW()
-       WHERE status = 'Approved' AND exported_at IS NULL
-       RETURNING *`);
+        let updatedRes;
+        try {
+            updatedRes = await query(`UPDATE wfm.timesheets
+         SET exported_at = NOW()
+         WHERE status = 'Approved' AND exported_at IS NULL
+         RETURNING *`);
+        }
+        catch (err) {
+            if (err?.code === '42703' || String(err?.message || '').includes('exported_at')) {
+                await query(`ALTER TABLE wfm.timesheets ADD COLUMN IF NOT EXISTS exported_at TIMESTAMP WITH TIME ZONE`);
+                updatedRes = await query(`UPDATE wfm.timesheets
+           SET exported_at = NOW()
+           WHERE status = 'Approved' AND exported_at IS NULL
+           RETURNING *`);
+            }
+            else {
+                throw err;
+            }
+        }
         if (updatedRes.rows.length === 0) {
             return res.json({ success: true, data: [] });
         }

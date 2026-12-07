@@ -8,7 +8,7 @@ const primarySslConfig = isLocalhost ? undefined : { rejectUnauthorized: false }
 
 export const primaryPool = new Pool({
   connectionString: env.DATABASE_URL,
-  max: process.env.VERCEL ? 3 : 20,
+  max: process.env.VERCEL ? 5 : 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 15000,
   ssl: primarySslConfig
@@ -393,10 +393,6 @@ export async function query<T extends pg.QueryResultRow = any>(
   text: string,
   params?: any[]
 ): Promise<pg.QueryResult<T>> {
-  if (!schemaMigrationAttempted) {
-    ensureSchema().catch(() => {});
-  }
-
   try {
     return await primaryPool.query<T>(text, params);
   } catch (primaryError: any) {
