@@ -432,7 +432,7 @@ export async function exportTimesheetsForPayroll(req, res, next) {
         // Ensure exported_at column exists even if cold-start migration is still running
         await query(`ALTER TABLE wfm.timesheets ADD COLUMN IF NOT EXISTS exported_at TIMESTAMP WITH TIME ZONE`).catch(() => { });
         const updatedRes = await query(`UPDATE wfm.timesheets
-       SET exported_at = NOW(), updated_at = NOW()
+       SET exported_at = NOW()
        WHERE status = 'Approved' AND exported_at IS NULL
        RETURNING *`);
         if (updatedRes.rows.length === 0) {
@@ -446,20 +446,25 @@ export async function exportTimesheetsForPayroll(req, res, next) {
        LEFT JOIN hrms.departments d ON d.id = e.department_id
        WHERE t.id = ANY($1::uuid[])
        ORDER BY e.last_name ASC`, [ids]);
-        const payload = enriched.rows.map((t) => ({
-            ...t,
-            id: t.id,
-            employeeId: t.employee_no || t.employee_id,
-            employeeName: t.employee_name,
-            department: t.department_name || '',
-            periodStart: t.period_from ? String(t.period_from).slice(0, 10) : '',
-            periodEnd: t.period_to ? String(t.period_to).slice(0, 10) : '',
-            regularHours: Number(t.regular_hours || 0),
-            overtimeHours: Number(t.overtime_hours || 0),
-            totalHours: Number(t.total_hours || 0),
-            status: t.status,
-            exportedAt: t.exported_at,
-        }));
+        const payload = enriched.rows.map((t) => {
+            const regularHours = Number(t.total_regular_hours ?? t.regular_hours ?? 0);
+            const overtimeHours = Number(t.total_ot_hours ?? t.overtime_hours ?? 0);
+            const totalHours = Number(t.total_hours ?? (regularHours + overtimeHours));
+            return {
+                ...t,
+                id: t.id,
+                employeeId: t.employee_no || t.employee_id,
+                employeeName: t.employee_name,
+                department: t.department_name || '',
+                periodStart: t.period_from ? String(t.period_from).slice(0, 10) : '',
+                periodEnd: t.period_to ? String(t.period_to).slice(0, 10) : '',
+                regularHours,
+                overtimeHours,
+                totalHours,
+                status: t.status,
+                exportedAt: t.exported_at,
+            };
+        });
         return res.json({ success: true, data: payload });
     }
     catch (err) {
