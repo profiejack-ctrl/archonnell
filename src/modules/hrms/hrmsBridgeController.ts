@@ -6,6 +6,7 @@ import * as hrmsService from './hrmsService.js';
 import * as authService from '../auth/authService.js';
 import * as wfmService from '../wfm/wfmService.js';
 import * as emailService from '../../services/emailService.js';
+import { handleEssBridgeAction } from './hrmsEssController.js';
 import { getClient, query } from '../../db/connection.js';
 
 function bridgeIsoDate(date: Date) { return date.toISOString().slice(0, 10); }
@@ -125,15 +126,34 @@ async function getBridgeBody(req: Request): Promise<Record<string, any>> {
   const boundary = `--${(boundaryMatch[1] || boundaryMatch[2]).trim()}`;
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  const rawBody = Buffer.concat(chunks).toString('utf8');
-  const fields: Record<string, string> = {};
+  const raw = Buffer.concat(chunks);
+  const boundaryBuf = Buffer.from(boundary, 'latin1');
+  const fields: Record<string, any> = {};
 
-  for (const part of rawBody.split(boundary).slice(1)) {
-    const section = part.replace(/^\r?\n/, '').replace(/\r?\n--\s*$/, '');
-    const separator = section.indexOf('\r\n\r\n');
-    if (separator < 0) continue;
-    const fieldName = section.slice(0, separator).match(/content-disposition:[^\r\n]*\bname="([^"]+)"/i)?.[1];
-    if (fieldName) fields[fieldName] = section.slice(separator + 4).replace(/\r\n$/, '');
+  let start = raw.indexOf(boundaryBuf);
+  while (start !== -1) {
+    start += boundaryBuf.length;
+    if (raw.subarray(start, start + 2).toString('latin1') === '--') break;
+    if (raw.subarray(start, start + 2).toString('latin1') === '\r\n') start += 2;
+    const next = raw.indexOf(boundaryBuf, start);
+    if (next === -1) break;
+    let partEnd = next;
+    if (raw.subarray(partEnd - 2, partEnd).toString('latin1') === '\r\n') partEnd -= 2;
+    const part = raw.subarray(start, partEnd);
+    const headerEnd = part.indexOf(Buffer.from('\r\n\r\n', 'latin1'));
+    if (headerEnd !== -1) {
+      const headersText = part.subarray(0, headerEnd).toString('utf8');
+      const content = part.subarray(headerEnd + 4);
+      const fieldName = headersText.match(/content-disposition:[^\r\n]*\bname="([^"]+)"/i)?.[1];
+      const fileName = headersText.match(/content-disposition:[^\r\n]*\bfilename="([^"]*)"/i)?.[1];
+      const partType = headersText.match(/content-type:\s*([^\r\n]+)/i)?.[1]?.trim();
+      if (fileName) {
+        fields.__file = { filename: fileName, contentType: partType || 'application/octet-stream', buffer: content };
+      } else if (fieldName) {
+        fields[fieldName] = content.toString('utf8');
+      }
+    }
+    start = next;
   }
   return fields;
 }
@@ -363,6 +383,10 @@ export async function handleBridgeAction(req: Request, res: Response, next: Next
     const currentUser = (req as any).user;
 
     await ensureHrmsBridgeSchema();
+
+    if (await handleEssBridgeAction(action, req, res, currentUser, body)) {
+      return;
+    }
 
     switch (action) {
       // ------------------------------------------------------------------------

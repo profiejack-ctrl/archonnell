@@ -65,6 +65,8 @@ export const corsMiddleware = cors({
     'x-session-passive',
     'X-Kiosk-Token',
     'x-kiosk-token',
+    'X-Portal-Token',
+    'x-portal-token',
     'Idempotency-Key',
     'X-Correlation-ID',
     'X-SmartChain-Partner',
