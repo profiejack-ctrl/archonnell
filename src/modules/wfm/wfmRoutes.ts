@@ -204,6 +204,14 @@ router.get('/employees/:id', async (req, res, next) => {
     res.json({ success: true, data });
   } catch (e) { next(e); }
 });
+router.post('/employees/:id/face', authorize(['superadmin', 'hr_admin']), async (req, res, next) => {
+  try {
+    const faceDescriptor = req.body?.faceDescriptor ?? req.body?.face_descriptor;
+    const faceImage = req.body?.faceImage ?? req.body?.face_image ?? null;
+    const data = await hrmsService.registerEmployeeFace(req.params.id as string, faceDescriptor, faceImage);
+    res.json({ success: true, message: 'Biometric facial profile registered successfully.', data: wfmCompat.normalizeKioskEmployee(data) });
+  } catch (e) { next(e); }
+});
 router.get('/departments', async (_req, res, next) => {
   try {
     const data = await hrmsService.getAllDepartments();

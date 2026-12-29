@@ -26,11 +26,12 @@ app.use('/api', (req: Request, res: Response, next) => {
 app.use(corsMiddleware);
 app.use(cookieParser());
 app.use(express.json({
+  limit: '5mb',
   verify: (req: any, _res, buf) => {
     req.rawBody = buf.toString('utf8');
   }
 }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 app.use(requestLogger);
 
 // Health Check Endpoint (System and Database failover status)

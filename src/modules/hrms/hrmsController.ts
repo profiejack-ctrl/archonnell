@@ -255,3 +255,14 @@ export async function toggleOnboarding(req: Request, res: Response, next: NextFu
     next(err);
   }
 }
+
+export async function registerEmployeeFace(req: Request, res: Response, next: NextFunction) {
+  try {
+    const faceDescriptor = req.body?.faceDescriptor ?? req.body?.face_descriptor;
+    const faceImage = req.body?.faceImage ?? req.body?.face_image ?? null;
+    const data = await hrmsService.registerEmployeeFace(req.params.id as string, faceDescriptor, faceImage);
+    res.json({ success: true, message: 'Biometric facial profile registered successfully.', data });
+  } catch (err) {
+    next(err);
+  }
+}

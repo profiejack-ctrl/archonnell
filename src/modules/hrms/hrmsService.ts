@@ -376,3 +376,71 @@ export async function toggleOnboardingTask(taskId: string, isCompleted: boolean)
   );
   return result.rows[0];
 }
+
+export async function registerEmployeeFace(
+  employeeIdOrNo: string,
+  faceDescriptor: unknown,
+  faceImage?: string | null
+) {
+  let parsedDescriptor: number[];
+  if (typeof faceDescriptor === 'string') {
+    try {
+      parsedDescriptor = JSON.parse(faceDescriptor);
+    } catch {
+      throw { statusCode: 400, code: 'INVALID_DESCRIPTOR', message: 'Face descriptor must be valid JSON.' };
+    }
+  } else if (Array.isArray(faceDescriptor)) {
+    parsedDescriptor = faceDescriptor;
+  } else {
+    throw { statusCode: 400, code: 'INVALID_DESCRIPTOR', message: 'A 128-value face descriptor array is required.' };
+  }
+
+  if (
+    !Array.isArray(parsedDescriptor) ||
+    parsedDescriptor.length !== 128 ||
+    parsedDescriptor.some((v) => typeof v !== 'number' || !Number.isFinite(v))
+  ) {
+    throw {
+      statusCode: 400,
+      code: 'INVALID_DESCRIPTOR',
+      message: 'Face descriptor must contain exactly 128 finite numbers.'
+    };
+  }
+
+  const normalizedImage = typeof faceImage === 'string' && faceImage.trim().length > 0
+    ? faceImage.trim()
+    : null;
+  if (normalizedImage && !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(normalizedImage)) {
+    throw {
+      statusCode: 400,
+      code: 'INVALID_IMAGE',
+      message: 'Face image must be a base64 JPEG, PNG, or WebP data URL.'
+    };
+  }
+  if (normalizedImage && normalizedImage.length > 2_500_000) {
+    throw { statusCode: 413, code: 'IMAGE_TOO_LARGE', message: 'Face image exceeds maximum allowed size.' };
+  }
+
+  const emp = await getEmployeeById(employeeIdOrNo);
+  const updated = await query(
+    `UPDATE hrms.employees
+     SET face_registered = TRUE,
+         face_descriptor = $2::jsonb,
+         face_image = COALESCE($3, face_image),
+         face_registered_at = NOW(),
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, employee_no, first_name, last_name, face_registered, face_image, face_registered_at`,
+    [emp.id, JSON.stringify(parsedDescriptor), normalizedImage]
+  );
+
+  // Sync any biometric onboarding task milestone automatically
+  await query(
+    `UPDATE hrms.onboarding_tasks
+     SET is_completed = TRUE, completed_at = NOW()
+     WHERE employee_id = $1 AND title ILIKE '%biometric%' AND is_completed = FALSE`,
+    [emp.id]
+  ).catch(() => {});
+
+  return updated.rows[0];
+}

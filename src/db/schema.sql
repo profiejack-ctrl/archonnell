@@ -111,6 +111,10 @@ CREATE TABLE IF NOT EXISTS hrms.employees (
 
 ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS gender VARCHAR(50);
 ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS contract_type VARCHAR(100) DEFAULT 'Full-Time';
+ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS face_registered BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS face_descriptor JSONB;
+ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS face_image TEXT;
+ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS face_registered_at TIMESTAMP WITH TIME ZONE;
 
 CREATE TABLE IF NOT EXISTS hrms.job_postings (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

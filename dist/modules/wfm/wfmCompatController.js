@@ -261,12 +261,15 @@ export async function getKioskOverview(req, res, _next) {
     const today = new Date().toISOString().slice(0, 10);
     const [cfg, empRes, attRes] = await Promise.all([
         readKioskConfig().catch(() => ({ ...DEFAULT_KIOSK_CONFIG })),
-        query(`SELECT COUNT(*)::int AS total FROM hrms.employees WHERE employment_status != 'Terminated'`).catch(() => ({ rows: [{ total: 0 }] })),
+        query(`SELECT COUNT(*)::int AS total,
+                  COUNT(*) FILTER (WHERE NOT COALESCE(face_registered, FALSE))::int AS without_face
+           FROM hrms.employees WHERE employment_status != 'Terminated'`).catch(() => ({ rows: [{ total: 0, without_face: 0 }] })),
         query(`SELECT COUNT(*) FILTER (WHERE time_in IS NOT NULL)::int AS clocked_in,
                   COUNT(*) FILTER (WHERE time_out IS NOT NULL)::int AS clocked_out
            FROM wfm.attendance_logs WHERE date = $1`, [today]).catch(() => ({ rows: [{ clocked_in: 0, clocked_out: 0 }] })),
     ]);
     const activeEmployees = empRes.rows[0]?.total || 0;
+    const withoutFace = empRes.rows[0]?.without_face ?? activeEmployees;
     return res.json({
         success: true,
         data: {
@@ -279,7 +282,7 @@ export async function getKioskOverview(req, res, _next) {
                 pinSet: Boolean(cfg.hasPin || cfg.pinConfigured),
                 kioskActive: Boolean(cfg.active),
                 activeEmployees,
-                withoutFace: activeEmployees,
+                withoutFace,
             },
         },
     });

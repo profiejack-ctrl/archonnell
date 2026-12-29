@@ -28,6 +28,7 @@ router.get('/employees', hrmsController.getEmployees);
 router.get('/employees/:id', hrmsController.getEmployee);
 router.post('/employees', authorize(['superadmin', 'hr_admin']), hrmsController.createEmployee);
 router.put('/employees/:id', authorize(['superadmin', 'hr_admin']), hrmsController.updateEmployee);
+router.post('/employees/:id/face', authorize(['superadmin', 'hr_admin']), hrmsController.registerEmployeeFace);
 // Jobs & Recruitment (Admin)
 router.post('/jobs', authorize(['superadmin', 'hr_admin']), hrmsController.createJob);
 router.get('/applicants', authorize(['superadmin', 'hr_admin']), hrmsController.getApplicants);

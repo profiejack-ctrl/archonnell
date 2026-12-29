@@ -20,6 +20,10 @@ async function ensureHrmsBridgeSchema(): Promise<void> {
       ALTER TABLE auth_core.users ADD COLUMN IF NOT EXISTS username VARCHAR(100);
       ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS gender VARCHAR(50);
       ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS contract_type VARCHAR(100) DEFAULT 'Full-Time';
+      ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS face_registered BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS face_descriptor JSONB;
+      ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS face_image TEXT;
+      ALTER TABLE hrms.employees ADD COLUMN IF NOT EXISTS face_registered_at TIMESTAMP WITH TIME ZONE;
       ALTER TABLE hrms.job_postings ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}';
       CREATE TABLE IF NOT EXISTS hrms.vacancy_requests (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -325,7 +329,10 @@ async function getOnboardingData() {
            SELECT n.legacy_id AS id, e.id AS employee_id, e.employee_no AS eno,
                   concat_ws(' ', e.first_name, e.last_name) AS fname, d.name AS dep,
                   p.title AS pos, n.contract_type AS ctr, e.hire_date AS dh,
-                  n.status, n.progress
+                  n.status, n.progress,
+                  COALESCE(e.face_registered, FALSE) AS face_registered,
+                  e.face_registered_at,
+                  e.face_image
            FROM numbered n JOIN hrms.employees e ON e.id = n.employee_id
            LEFT JOIN hrms.departments d ON d.id = e.department_id
            LEFT JOIN hrms.positions p ON p.id = e.position_id
@@ -1521,6 +1528,39 @@ export async function handleBridgeAction(req: Request, res: Response, next: Next
             body.progress !== undefined && body.progress !== '', match.rows[0].id]
         );
         return res.json({ success: true, message: 'Onboarding record updated successfully.' });
+      }
+
+      case 'register_employee_face': {
+        if (!currentUser) {
+          return res.status(401).json({ success: false, message: 'Authentication required to register employee biometrics.' });
+        }
+        let targetEmployee = String(body.employee_id || body.employee_no || '').trim();
+        if (!targetEmployee && body.onboarding_id && /^\d+$/.test(String(body.onboarding_id).trim())) {
+          const match = await query(
+            `WITH numbered AS (
+               SELECT employee_id, ROW_NUMBER() OVER (ORDER BY created_at DESC)::int AS legacy_id
+               FROM hrms.onboarding_records
+             ) SELECT employee_id FROM numbered WHERE legacy_id = $1`,
+            [Number(String(body.onboarding_id).trim())]
+          );
+          targetEmployee = match.rows[0]?.employee_id || '';
+        }
+        if (!targetEmployee) {
+          return res.status(400).json({ success: false, message: 'An employee ID, employee number, or onboarding ID is required.' });
+        }
+        const faceDescriptor = body.face_descriptor ?? body.faceDescriptor;
+        const faceImage = body.face_image ?? body.faceImage ?? null;
+        const data = await hrmsService.registerEmployeeFace(targetEmployee, faceDescriptor, faceImage);
+        await query(
+          `INSERT INTO auth_core.audit_logs (user_id, module, action, resource_id, details)
+           VALUES ($1, 'onboarding', 'BIOMETRIC_FACE_REGISTERED', $2, $3)`,
+          [currentUser.id, data.id, JSON.stringify({ employee_no: data.employee_no })]
+        ).catch(() => {});
+        return res.json({
+          success: true,
+          message: 'Biometric facial profile registered successfully.',
+          data
+        });
       }
 
       case 'dashboard':
