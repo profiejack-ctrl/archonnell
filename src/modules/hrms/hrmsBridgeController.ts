@@ -549,7 +549,10 @@ export async function handleBridgeAction(req: Request, res: Response, next: Next
           date_hired: e.hire_date || '2026-01-15',
           gender: e.gender || 'Not Specified',
           date_of_birth: e.birth_date || '1995-01-01',
-          address: e.address || 'Cavite Industrial Park, Philippines'
+          address: e.address || 'Cavite Industrial Park, Philippines',
+          face_registered: Boolean(e.face_registered),
+          face_registered_at: e.face_registered_at || null,
+          face_image: e.face_image || null
         }));
 
         const workforce = {
